@@ -56,11 +56,69 @@ const db = () => createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
 
+const TEAM_EMAIL = "team@eyekart-supply.local";
+const TEAM_DISPLAY_NAME = "EyeKart Team";
+
+// Direct access (login removed 2026-12-09 on Oram's request): requests with
+// no token run as the shared team administrator. The backing Auth user and
+// ADMIN app_users row are created once on first use (Admin API, service
+// role) and reused afterwards, so the existing RPC actor checks — which
+// require a real, active app_users row — keep working unchanged, and the
+// audit trail records "EyeKart Team".
+async function getOrCreateTeamProfile() {
+  const { data: existing } = await db()
+    .from("app_users")
+    .select("id,email,display_name,role,assigned_branch_id,is_active")
+    .eq("email", TEAM_EMAIL)
+    .maybeSingle();
+  if (existing) return existing;
+
+  const password = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+  const { data: created, error: createError } = await db().auth.admin.createUser({
+    email: TEAM_EMAIL,
+    password,
+    email_confirm: true,
+    user_metadata: { display_name: TEAM_DISPLAY_NAME },
+  });
+  let userId = created?.user?.id as string | undefined;
+  if (!userId) {
+    // Already exists (e.g. a concurrent first request created it): find it.
+    const { data: listed } = await db().auth.admin.listUsers({ page: 1, perPage: 1000 });
+    userId = listed?.users?.find((u: any) => u.email === TEAM_EMAIL)?.id;
+  }
+  if (!userId) {
+    console.error("team profile setup failed", createError?.message);
+    throw new ApiError(503, "PROFILE_LOOKUP_FAILED", "Could not set up shared team access. Please reload and try again.");
+  }
+  const { data: row, error: upsertError } = await db()
+    .from("app_users")
+    .upsert({
+      id: userId,
+      email: TEAM_EMAIL,
+      display_name: TEAM_DISPLAY_NAME,
+      role: "ADMIN",
+      assigned_branch_id: null,
+      is_active: true,
+    }, { onConflict: "id" })
+    .select("id,email,display_name,role,assigned_branch_id,is_active")
+    .single();
+  if (upsertError || !row) {
+    console.error("team app_users upsert failed", upsertError?.message);
+    throw new ApiError(503, "PROFILE_LOOKUP_FAILED", "Could not set up shared team access. Please reload and try again.");
+  }
+  return row;
+}
+
 async function getProfile(req: Request) {
   requireConfig();
   const authHeader = req.headers.get("authorization") ?? "";
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!match) throw new ApiError(401, "AUTH_REQUIRED", "Sign in with an authorized EyeKart account.");
+  if (!match) {
+    // No token: direct team access (see getOrCreateTeamProfile). A token,
+    // when present (e.g. an older cached session), still follows the
+    // verified-JWT path below.
+    return await getOrCreateTeamProfile();
+  }
 
   const authClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -82,11 +140,13 @@ async function getProfile(req: Request) {
     throw new ApiError(503, "PROFILE_LOOKUP_FAILED", "Could not verify your EyeKart access profile.");
   }
 
-  // Open sign-up (decided 2026-11-05): any team member may create their own
-  // account in the app. The first account ever provisioned becomes ADMIN so
-  // the warehouse count and admin-only actions always have an owner; every
-  // account after that becomes RECEPTIONIST. Roles can be changed later by an
-  // ADMIN directly in the app_users table.
+  // Token path (kept for older cached sessions): auto-provision the
+  // sign-in user's app_users row on first use. The sign-up UI was removed
+  // 2026-12-09 (direct access), so no new accounts are created this way
+  // from the app any more. The first account ever provisioned becomes ADMIN
+  // so the warehouse count and admin-only actions always have an owner;
+  // every account after that becomes RECEPTIONIST. Roles can be changed
+  // later by an ADMIN directly in the app_users table.
   if (!profile) {
     const displayName =
       (authData.user.user_metadata as any)?.display_name ||

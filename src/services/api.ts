@@ -8,7 +8,7 @@ import type {
   ValidationIssue,
   StockCategory,
 } from '../types/index.js';
-import { getAccessToken, getLiveApiBase, getSupabasePublicConfig, isLiveCrudConfigured } from './auth.js';
+import { getLiveApiBase, getSupabasePublicConfig, isLiveCrudConfigured } from './auth.js';
 
 const API_BASE = getLiveApiBase();
 
@@ -37,15 +37,14 @@ async function getHeaders(extra?: Record<string, string>): Promise<HeadersInit> 
   };
 
   if (isLiveCrudConfigured()) {
-    const token = await getAccessToken();
-    if (!token) throw new Error('Your EyeKart session has expired. Sign in again before saving.');
+    // Direct access (login removed 2026-12-09): no session token is sent.
+    // The API resolves identity server-side and runs every request as the
+    // shared EyeKart Team administrator; the publishable key only identifies
+    // the project to Supabase and is safe to ship in the browser bundle.
     const { publishableKey } = getSupabasePublicConfig();
     headers.apikey = publishableKey;
-    headers.Authorization = `Bearer ${token}`;
   }
 
-  // Never send client-supplied role/user identity as authority. The API resolves it from
-  // a verified Supabase Auth JWT and the server-owned app_users profile.
   return headers;
 }
 
