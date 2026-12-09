@@ -73,7 +73,9 @@ async function getOrCreateTeamProfile() {
     .maybeSingle();
   if (existing) return existing;
 
-  const password = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+  // One UUID (36 chars): Supabase Auth rejects passwords longer than 72
+  // characters, so two joined UUIDs (73 chars) fail profile setup.
+  const password = crypto.randomUUID();
   const { data: created, error: createError } = await db().auth.admin.createUser({
     email: TEAM_EMAIL,
     password,
