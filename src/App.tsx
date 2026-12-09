@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { AppProvider, useApp } from './context/AppContext.js';
-import { AuthGate } from './components/auth/AuthGate.js';
-import { isLiveCrudConfigured, signOutFromSupabase } from './services/auth.js';
+import { AppProvider, TEAM_USER, useApp } from './context/AppContext.js';
+import { isLiveCrudConfigured } from './services/auth.js';
 import { CounterCard } from './components/counters/CounterCard.js';
 import { CounterStockModal } from './components/counters/CounterStockModal.js';
 import { LowStockAlertsBanner } from './components/notifications/LowStockAlertsBanner.js';
@@ -19,7 +18,6 @@ import {
   Layers,
   Sparkles,
   RefreshCw,
-  LogOut,
 } from 'lucide-react';
 
 const ReceptionistDashboard: React.FC = () => {
@@ -30,7 +28,6 @@ const ReceptionistDashboard: React.FC = () => {
     error,
     refreshData,
     currentUser,
-    switchUser,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -195,15 +192,6 @@ const ReceptionistDashboard: React.FC = () => {
                     <p className="text-xs font-extrabold text-slate-800 truncate max-w-[150px]">{currentUser.name}</p>
                     <p className="text-[10px] font-semibold text-teal-700">{currentUser.role.replace('_', ' ')}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => { void signOutFromSupabase(); }}
-                    title="Sign out of EyeKart"
-                    aria-label="Sign out of EyeKart"
-                    className="p-2 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-700"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
                 </div>
               )}
             </div>
@@ -383,15 +371,14 @@ const ReceptionistDashboard: React.FC = () => {
 };
 
 export default function App() {
+  // Direct access (login removed 2026-12-09): the dashboard opens straight
+  // to the counters as the shared EyeKart Team administrator. In snapshot
+  // mode (live not configured) the demo preset user is used as before.
   if (isLiveCrudConfigured()) {
     return (
-      <AuthGate>
-        {(user) => (
-          <AppProvider initialUser={user}>
-            <ReceptionistDashboard />
-          </AppProvider>
-        )}
-      </AuthGate>
+      <AppProvider initialUser={TEAM_USER}>
+        <ReceptionistDashboard />
+      </AppProvider>
     );
   }
 

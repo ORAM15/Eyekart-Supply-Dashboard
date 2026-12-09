@@ -18,8 +18,7 @@ export interface ToastMessage {
   message: string;
 }
 
-export const PRESET_USERS: UserSession[] = [
-  {
+export const PRESET_USERS: UserSession[] = [  {
     id: 'usr-sarah',
     name: 'Sarah Wanjiku',
     email: 'sarah.wanjiku@eyekart.co.ke',
@@ -42,6 +41,18 @@ export const PRESET_USERS: UserSession[] = [
     assignedBranchId: 'br-005',
   },
 ];
+
+// Direct access (login removed 2026-12-09 on Oram's request): the whole team
+// shares this identity. The server resolves it to the EyeKart Team ADMIN
+// profile, so every control is available and the audit trail records
+// "EyeKart Team" instead of a named person.
+export const TEAM_USER: UserSession = {
+  id: 'usr-team',
+  name: 'EyeKart Team',
+  email: 'team@eyekart-supply.local',
+  role: 'ADMIN',
+  title: 'EyeKart Team — shared direct access',
+};
 
 interface AppContextType {
   branches: Branch[];
